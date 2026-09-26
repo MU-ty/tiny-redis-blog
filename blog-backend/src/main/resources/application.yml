@@ -1,0 +1,41 @@
+server:
+  address: 127.0.0.1
+  port: ${SERVER_PORT:8080}
+spring:
+  application:
+    name: learning-blog
+  datasource:
+    url: ${DB_URL:jdbc:mysql://127.0.0.1:3307/blog?useUnicode=true&characterEncoding=UTF-8&serverTimezone=UTC&connectionTimeZone=UTC}
+    username: ${DB_USERNAME:blog}
+    password: ${DB_PASSWORD:blog-local}
+    hikari:
+      maximum-pool-size: 5
+      connection-timeout: 3000
+  data:
+    redis:
+      host: ${REDIS_HOST:127.0.0.1}
+      port: ${REDIS_PORT:16379}
+      timeout: 800ms
+      connect-timeout: 800ms
+      repositories:
+        enabled: false
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+blog:
+  features:
+    social:
+      enabled: true
+  redis:
+    mode: spring
+  cache:
+    ttl-seconds: 120
+    ttl-jitter-seconds: 30
+    missing-ttl-seconds: 15
+    lock-ttl-millis: 5000
+    lock-wait-millis: 800
+    bloom:
+      expected-insertions: 100000
+      false-positive-rate: 0.01
+  session:
+    ttl-minutes: 30

@@ -1,0 +1,5 @@
+package dev.learning.blog.auth;
+
+public class TooManyRequests extends RuntimeException {
+    public TooManyRequests(String message) { super(message); }
+}

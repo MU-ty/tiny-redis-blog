@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Spring Boot、MySQL 与 Redis 驱动的轻量博客">
+  <title>拾页 · 技术博客</title>
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到正文</a>
+  <header class="site-header">
+    <a class="brand" href="#/articles" aria-label="拾页首页">
+      <span class="brand-mark" aria-hidden="true">拾</span>
+      <span><strong>拾页</strong><small>Notes on building things</small></span>
+    </a>
+    <nav class="main-nav" aria-label="主要导航">
+      <a href="#/articles" data-nav="articles">文章</a>
+      <a href="#/hot" data-nav="hot">热门</a>
+      <a href="#/feed" data-nav="feed">关注</a>
+      <button class="auth-button" id="auth-button" type="button">登录</button>
+      <button class="button button-dark" id="create-button" type="button"><span aria-hidden="true">＋</span> 写文章</button>
+    </nav>
+  </header>
+
+  <main id="main">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-copy">
+        <p class="eyebrow">SPRING · MYSQL · REDIS</p>
+        <h1 id="hero-title">记录每一次<br><em>认真思考。</em></h1>
+        <p>一个真实可运行的工程博客。文章沉淀在 MySQL，Redis 让每次阅读更快。</p>
+        <button class="text-button" id="hero-create" type="button">发布第一篇文章 <span aria-hidden="true">↗</span></button>
+      </div>
+      <div class="hero-card" aria-hidden="true">
+        <div class="code-window">
+          <div class="window-dots"><i></i><i></i><i></i></div>
+          <pre><span class="muted">// cache-aside</span>
+article = redis.<b>get</b>(key);
+
+<span class="accent">if</span> (article == null) {
+  article = mysql.<b>find</b>(id);
+  redis.<b>set</b>(key, article);
+}
+
+<span class="muted">// X-Cache: HIT</span></pre>
+        </div>
+        <span class="floating-note note-one">AOF<br><b>持久化</b></span>
+        <span class="floating-note note-two">120s<br><b>缓存 TTL</b></span>
+      </div>
+    </section>
+
+    <section class="content-shell" aria-live="polite">
+      <div class="section-heading">
+        <div>
+          <p class="eyebrow" id="section-kicker">LATEST WRITING</p>
+          <h2 id="section-title">最近文章</h2>
+        </div>
+        <div class="article-count"><strong id="total-count">—</strong><span>篇文章</span></div>
+      </div>
+
+      <div id="loading" class="loading-grid" aria-label="正在加载文章">
+        <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
+      </div>
+      <div id="empty-state" class="empty-state" hidden></div>
+      <div id="article-grid" class="article-grid"></div>
+
+      <nav class="pagination" id="pagination" aria-label="文章分页" hidden>
+        <button type="button" id="prev-page" aria-label="上一页">←</button>
+        <span id="page-info"></span>
+        <button type="button" id="next-page" aria-label="下一页">→</button>
+      </nav>
+    </section>
+  </main>
+
+  <dialog id="article-dialog" class="article-dialog">
+    <div class="dialog-bar">
+      <button class="icon-button" type="button" data-close aria-label="关闭文章">×</button>
+      <div class="dialog-actions">
+        <span id="cache-badge" class="cache-badge"></span>
+        <button class="like-button" type="button" id="like-button" aria-label="点赞">♡ <span id="like-count">0</span></button>
+        <button class="text-button" type="button" id="edit-button">编辑</button>
+        <button class="text-button danger" type="button" id="delete-button">删除</button>
+      </div>
+    </div>
+    <article class="article-detail">
+      <p class="eyebrow">ARTICLE · <span id="detail-id"></span></p>
+      <h2 id="detail-title"></h2>
+      <div class="detail-meta"><span id="detail-author"></span><span id="detail-date"></span></div>
+      <div class="article-body" id="detail-content"></div>
+    </article>
+  </dialog>
+
+  <dialog id="editor-dialog" class="editor-dialog">
+    <form id="editor-form">
+      <div class="editor-head">
+        <div><p class="eyebrow" id="editor-kicker">NEW ARTICLE</p><h2 id="editor-title">写一篇文章</h2></div>
+        <button class="icon-button" type="button" data-close-editor aria-label="关闭编辑器">×</button>
+      </div>
+      <label>标题 <span id="title-count">0 / 200</span>
+        <input id="title-input" name="title" maxlength="200" required placeholder="给文章起一个清晰的标题">
+      </label>
+      <label>作者
+        <input id="author-input" name="author" maxlength="60" required placeholder="你的名字">
+      </label>
+      <label>正文 <span id="content-count">0 / 12000</span>
+        <textarea id="content-input" name="content" maxlength="12000" required rows="12" placeholder="把想法写下来……"></textarea>
+      </label>
+      <div class="editor-foot">
+        <span id="form-error" role="alert"></span>
+        <div><button class="button button-ghost" type="button" data-close-editor>取消</button><button class="button button-dark" type="submit" id="save-button">发布文章</button></div>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="auth-dialog" class="auth-dialog">
+    <form id="auth-form">
+      <div class="editor-head">
+        <div><p class="eyebrow">REDIS SESSION</p><h2 id="auth-title">登录拾页</h2></div>
+        <button class="icon-button" type="button" data-close-auth aria-label="关闭登录">×</button>
+      </div>
+      <div id="auth-guest">
+        <label>用户名<input id="auth-username" maxlength="32" required placeholder="3～32 位字母、数字或下划线"></label>
+        <label>密码<input id="auth-password" type="password" minlength="8" maxlength="72" required placeholder="至少 8 位"></label>
+        <label id="nickname-label" hidden>昵称<input id="auth-nickname" maxlength="60" placeholder="展示给其他读者的名字"></label>
+        <p class="form-error" id="auth-error" role="alert"></p>
+        <div class="auth-actions">
+          <button class="button button-ghost" id="auth-mode-button" type="button">注册新账号</button>
+          <button class="button button-dark" id="auth-submit" type="submit">登录</button>
+        </div>
+      </div>
+      <div id="auth-user" class="auth-user" hidden>
+        <span class="user-avatar" id="user-avatar">R</span>
+        <h3 id="user-nickname"></h3><p id="user-username"></p>
+        <div class="auth-actions"><button class="button button-ghost" id="checkin-button" type="button">今日签到</button><button class="button button-dark" id="logout-button" type="button">退出登录</button></div>
+        <p id="checkin-result" class="checkin-result"></p>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <footer><span>拾页 · A Spring Boot learning project</span><span>MySQL × Redis × C++</span></footer>
+</body>
+</html>

@@ -1,0 +1,12 @@
+# 教学版没有 Lettuce 所需的完整握手/客户端管理命令。
+# 这个 profile 使用可逐行调试的 RESP2 Socket 适配器。
+spring:
+  data:
+    redis:
+      port: ${REDIS_PORT:16380}
+blog:
+  features:
+    social:
+      enabled: false
+  redis:
+    mode: resp

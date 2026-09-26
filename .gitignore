@@ -1,0 +1,10 @@
+work/
+.idea/
+.vscode/
+*.log
+.DS_Store
+Thumbs.db
+
+# Local runtime data
+redis-data/
+**/redis-data/

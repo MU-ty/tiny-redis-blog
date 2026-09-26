@@ -1,0 +1,5 @@
+/build/
+/redis-data/
+*.exe
+*.obj
+__pycache__/

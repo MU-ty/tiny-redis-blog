@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  java:
+    name: Spring Boot tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: blog-backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+      - run: mvn --batch-mode test
+
+  cpp:
+    name: Tiny Redis storage tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S tiny-lsm/learning -B tiny-lsm/learning/build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build tiny-lsm/learning/build --parallel
+      - run: ctest --test-dir tiny-lsm/learning/build --output-on-failure

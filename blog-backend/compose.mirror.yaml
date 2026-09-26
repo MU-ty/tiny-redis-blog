@@ -1,0 +1,7 @@
+# Optional: use the Docker image mirror if Docker Hub times out.
+# docker compose -f compose.yaml -f compose.mirror.yaml up -d --wait
+services:
+  mysql:
+    image: docker.m.daocloud.io/library/mysql:8.4
+  redis:
+    image: docker.m.daocloud.io/library/redis:7.4

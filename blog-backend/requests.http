@@ -1,0 +1,66 @@
+### IntelliJ IDEA HTTP Client: run each request from top to bottom.
+@base = http://127.0.0.1:8080
+
+### Register (or replace with /api/auth/login if the user already exists)
+POST {{base}}/api/auth/register
+Content-Type: application/json
+
+{"username":"redis_learner","password":"RedisDemo123!","nickname":"Redis 学习者"}
+
+> {% client.global.set("token", response.body.token); %}
+
+### Redis Hash Session + sliding expiration
+GET {{base}}/api/auth/me
+Authorization: Bearer {{token}}
+
+### Publish (save returned id as articleId)
+POST {{base}}/api/articles
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{"title":"从 Spring Boot 学 Redis","content":"MySQL 保存文章，Redis 缓存查询结果。","author":"小明"}
+
+> {% client.global.set("articleId", response.body.id); %}
+
+### First read: X-Cache: MISS
+GET {{base}}/api/articles/{{articleId}}
+Authorization: Bearer {{token}}
+
+### Second read: X-Cache: HIT
+GET {{base}}/api/articles/{{articleId}}
+Authorization: Bearer {{token}}
+
+### Lua atomic like toggle (Set + Sorted Set)
+PUT {{base}}/api/articles/{{articleId}}/likes
+Authorization: Bearer {{token}}
+
+### Bitmap check-in
+POST {{base}}/api/check-ins
+Authorization: Bearer {{token}}
+
+### HyperLogLog daily UV
+GET {{base}}/api/metrics/uv/today
+
+### Stream consumer writes daily views to MySQL
+GET {{base}}/api/articles/{{articleId}}/views/daily
+
+### Paginated list
+GET {{base}}/api/articles?page=0&size=10
+
+### All-time popularity (each successful detail request adds one view)
+GET {{base}}/api/articles/hot?limit=5
+
+### Update: MySQL optimistic lock + cache invalidation after commit
+PUT {{base}}/api/articles/{{articleId}}
+Content-Type: application/json
+
+{"title":"更新后的文章","content":"观察事务提交后的缓存删除。","author":"小明","version":0}
+
+### Read updated article: X-Cache: MISS
+GET {{base}}/api/articles/{{articleId}}
+
+### Delete
+DELETE {{base}}/api/articles/{{articleId}}
+
+### Now 404 (negative cache for 15 seconds)
+GET {{base}}/api/articles/{{articleId}}

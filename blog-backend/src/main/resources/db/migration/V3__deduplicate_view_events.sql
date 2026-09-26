@@ -1,0 +1,4 @@
+CREATE TABLE processed_view_events (
+    event_id VARCHAR(128) NOT NULL PRIMARY KEY,
+    processed_at TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)
+);
