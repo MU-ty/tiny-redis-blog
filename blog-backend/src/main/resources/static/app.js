@@ -119,8 +119,31 @@ async function openArticle(id) {
     $("#detail-date").textContent = `更新 · ${date(body.updatedAt)}`; $("#detail-content").textContent = body.content;
     const cache = response.headers.get("X-Cache") || "UNKNOWN";
     const badge = $("#cache-badge"); badge.textContent = `CACHE · ${cache}`; badge.className = `cache-badge ${cache.toLowerCase()}`;
+    await renderArticleActions(body);
     await loadLikes(id);
     els.articleDialog.showModal(); history.replaceState(null, "", `#/article/${id}`);
+  } catch (error) { toast(error.message); }
+}
+async function renderArticleActions(article) {
+  const ownsArticle = Boolean(state.user && article.authorUserId && Number(article.authorUserId) === Number(state.user.id));
+  $("#edit-button").hidden = !ownsArticle; $("#delete-button").hidden = !ownsArticle;
+  const follow = $("#follow-button");
+  const canFollow = Boolean(article.authorUserId && (!state.user || Number(article.authorUserId) !== Number(state.user.id)));
+  follow.hidden = !canFollow; follow.dataset.userId = article.authorUserId || ""; follow.textContent = "关注作者";
+  if (canFollow && state.user) {
+    try {
+      const { body } = await request(`/api/users/${article.authorUserId}/following`);
+      follow.textContent = body.following ? "取消关注" : "关注作者";
+    } catch (_) { follow.textContent = "关注作者"; }
+  }
+}
+async function toggleFollow(userId, button) {
+  if (!state.user) { openAuth(); return; }
+  try {
+    const { body } = await request(`/api/users/${userId}/following`, { method: "PUT" });
+    button.textContent = body.following ? "取消关注" : "关注作者";
+    toast(body.following ? "已关注该作者" : "已取消关注");
+    if (els.authDialog.open) await loadPeople();
   } catch (error) { toast(error.message); }
 }
 async function loadLikes(id) {
@@ -142,11 +165,14 @@ async function toggleLike() {
   } catch (error) { toast(error.message); }
 }
 function openEditor(article = null) {
+  if (!state.user) { openAuth(); return; }
+  if (article && Number(article.authorUserId) !== Number(state.user.id)) { toast("只能编辑自己的文章"); return; }
   state.editing = Boolean(article); state.article = article;
   $("#editor-kicker").textContent = article ? `EDIT · VERSION ${article.version}` : "NEW ARTICLE";
   $("#editor-title").textContent = article ? "编辑文章" : "写一篇文章";
   $("#save-button").textContent = article ? "保存修改" : "发布文章";
-  $("#title-input").value = article?.title || ""; $("#author-input").value = article?.author || state.user?.nickname || localStorage.getItem("blog-author") || "";
+  $("#title-input").value = article?.title || ""; $("#author-input").value = article?.author || state.user.nickname;
+  $("#author-input").readOnly = true;
   $("#content-input").value = article?.content || ""; $("#form-error").textContent = ""; updateCounts();
   if (els.articleDialog.open) els.articleDialog.close();
   els.editorDialog.showModal(); setTimeout(() => $("#title-input").focus(), 50);
@@ -157,6 +183,7 @@ function updateCounts() {
 }
 async function saveArticle(event) {
   event.preventDefault();
+  if (!state.user) { openAuth(); return; }
   const button = $("#save-button"); button.disabled = true; $("#form-error").textContent = "";
   const input = { title: $("#title-input").value.trim(), author: $("#author-input").value.trim(), content: $("#content-input").value.trim() };
   if (!input.title || !input.author || !input.content) { $("#form-error").textContent = "请完整填写标题、作者和正文"; button.disabled = false; return; }
@@ -186,8 +213,29 @@ function renderAuth() {
     $("#user-nickname").textContent = state.user.nickname; $("#user-username").textContent = `@${state.user.username}`;
     $("#user-avatar").textContent = state.user.nickname.slice(0, 1).toUpperCase();
   }
+  if (state.article && els.articleDialog.open) renderArticleActions(state.article);
 }
-function openAuth() { renderAuth(); if (!els.authDialog.open) els.authDialog.showModal(); }
+function openAuth() { renderAuth(); if (!els.authDialog.open) els.authDialog.showModal(); if (state.user) loadPeople(); }
+async function loadPeople() {
+  const container = $("#people-list");
+  if (!state.user) { container.replaceChildren(); return; }
+  container.textContent = "正在加载……";
+  try {
+    const [{ body: users }, { body: followed }] = await Promise.all([request("/api/users?limit=20"), request("/api/users/following")]);
+    const followedIds = new Set(followed.map(user => Number(user.id)));
+    const people = users.filter(user => Number(user.id) !== Number(state.user.id));
+    const rows = people.map(user => {
+      const row = document.createElement("div"); row.className = "person-row";
+      const name = document.createElement("span"); name.textContent = `${user.nickname}  @${user.username}`;
+      const button = document.createElement("button"); button.type = "button"; button.className = "text-button";
+      button.textContent = followedIds.has(Number(user.id)) ? "取消关注" : "关注";
+      button.addEventListener("click", () => toggleFollow(user.id, button));
+      row.append(name, button); return row;
+    });
+    container.replaceChildren(...rows);
+    if (!rows.length) container.textContent = "暂时没有其他作者";
+  } catch (error) { container.textContent = error.message; }
+}
 async function loadMe() {
   if (!localStorage.getItem("blog-token")) { state.user = null; renderAuth(); return; }
   try { state.user = (await request("/api/auth/me")).body; }
@@ -247,6 +295,7 @@ document.querySelectorAll("[data-nav]").forEach(link => link.addEventListener("c
   setTimeout(scrollToContent, 80);
 }));
 $("#edit-button").addEventListener("click", () => openEditor(state.article)); $("#delete-button").addEventListener("click", deleteArticle);
+$("#follow-button").addEventListener("click", event => toggleFollow(event.currentTarget.dataset.userId, event.currentTarget));
 $("#like-button").addEventListener("click", toggleLike); $("#auth-button").addEventListener("click", openAuth);
 $("#auth-mode-button").addEventListener("click", () => setAuthMode(state.authMode === "login" ? "register" : "login"));
 $("#logout-button").addEventListener("click", logout); $("#checkin-button").addEventListener("click", checkIn); els.authForm.addEventListener("submit", submitAuth);

@@ -24,8 +24,9 @@ public class ArticleController {
     }
     @PostMapping
     public ResponseEntity<Article> publish(@Valid @RequestBody ArticleInput input) {
-        Article article = service.publish(input);
-        CurrentUser.get().ifPresent(user -> social.ifAvailable(value -> value.publishToFeed(article.id(), user.id())));
+        var owner = CurrentUser.require();
+        Article article = service.publish(input, owner);
+        social.ifAvailable(value -> value.publishToFeed(article.id(), owner.id()));
         return ResponseEntity.created(URI.create("/api/articles/" + article.id())).body(article);
     }
     @GetMapping("/{id}")
@@ -45,8 +46,8 @@ public class ArticleController {
                               @NotNull @Min(0) Long version) {}
     @PutMapping("/{id}")
     public Article update(@PathVariable @Positive long id, @Valid @RequestBody UpdateInput input) {
-        return service.update(id, input.version(), new ArticleInput(input.title(), input.content(), input.author()));
+        return service.update(id, input.version(), new ArticleInput(input.title(), input.content(), input.author()), CurrentUser.require());
     }
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> delete(@PathVariable @Positive long id) { service.delete(id); return ResponseEntity.noContent().build(); }
+    public ResponseEntity<Void> delete(@PathVariable @Positive long id) { service.delete(id, CurrentUser.require()); return ResponseEntity.noContent().build(); }
 }

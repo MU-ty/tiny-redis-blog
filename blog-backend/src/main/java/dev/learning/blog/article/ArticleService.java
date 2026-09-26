@@ -2,6 +2,7 @@ package dev.learning.blog.article;
 
 import dev.learning.blog.cache.ArticleCache;
 import dev.learning.blog.cache.ArticleBloomFilter;
+import dev.learning.blog.auth.UserSummary;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -72,14 +73,17 @@ public class ArticleService {
     @Transactional(readOnly = true)
     public Page list(int page, int size) { return new Page(repository.list(page, size), page, size, repository.count()); }
     @Transactional
-    public Article publish(ArticleInput input) {
-        long id = repository.insert(input);
+    public Article publish(ArticleInput input, UserSummary owner) {
+        ArticleInput ownedInput = new ArticleInput(input.title(), input.content(), owner.nickname());
+        long id = repository.insert(ownedInput, owner.id());
         events.publishEvent(new ArticleChanged(id, false));
         return repository.find(id).orElseThrow(() -> new ArticleNotFound(id));
     }
     @Transactional
-    public Article update(long id, long version, ArticleInput input) {
-        if (repository.update(id, version, input) == 0) {
+    public Article update(long id, long version, ArticleInput input, UserSummary owner) {
+        Article existing = requireOwner(id, owner.id());
+        ArticleInput ownedInput = new ArticleInput(input.title(), input.content(), existing.author());
+        if (repository.update(id, version, ownedInput) == 0) {
             if (repository.find(id).isEmpty()) throw new ArticleNotFound(id);
             throw new VersionConflict();
         }
@@ -87,8 +91,14 @@ public class ArticleService {
         return repository.find(id).orElseThrow(() -> new ArticleNotFound(id));
     }
     @Transactional
-    public void delete(long id) {
+    public void delete(long id, UserSummary owner) {
+        requireOwner(id, owner.id());
         if (repository.delete(id) == 0) throw new ArticleNotFound(id);
         events.publishEvent(new ArticleChanged(id, true));
+    }
+    private Article requireOwner(long id, long userId) {
+        Article article = repository.find(id).orElseThrow(() -> new ArticleNotFound(id));
+        if (article.authorUserId() == null || article.authorUserId() != userId) throw new ArticleForbidden();
+        return article;
     }
 }

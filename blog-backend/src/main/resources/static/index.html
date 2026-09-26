@@ -79,8 +79,9 @@ article = redis.<b>get</b>(key);
       <div class="dialog-actions">
         <span id="cache-badge" class="cache-badge"></span>
         <button class="like-button" type="button" id="like-button" aria-label="点赞">♡ <span id="like-count">0</span></button>
-        <button class="text-button" type="button" id="edit-button">编辑</button>
-        <button class="text-button danger" type="button" id="delete-button">删除</button>
+        <button class="text-button" type="button" id="follow-button" hidden>关注作者</button>
+        <button class="text-button" type="button" id="edit-button" hidden>编辑</button>
+        <button class="text-button danger" type="button" id="delete-button" hidden>删除</button>
       </div>
     </div>
     <article class="article-detail">
@@ -134,6 +135,7 @@ article = redis.<b>get</b>(key);
         <h3 id="user-nickname"></h3><p id="user-username"></p>
         <div class="auth-actions"><button class="button button-ghost" id="checkin-button" type="button">今日签到</button><button class="button button-dark" id="logout-button" type="button">退出登录</button></div>
         <p id="checkin-result" class="checkin-result"></p>
+        <div class="people-panel"><p class="eyebrow">发现作者</p><div id="people-list"></div></div>
       </div>
     </form>
   </dialog>

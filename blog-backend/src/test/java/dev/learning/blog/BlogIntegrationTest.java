@@ -1,9 +1,9 @@
 package dev.learning.blog;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.learning.blog.article.*;
 import dev.learning.blog.cache.ArticleCache;
 import dev.learning.blog.redis.BlogRedis;
+import dev.learning.blog.auth.UserSummary;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -33,19 +33,23 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 class BlogIntegrationTest {
     @Autowired MockMvc mvc;
-    @Autowired ObjectMapper json;
     @Autowired JdbcTemplate jdbc;
     @Autowired ArticleService service;
     @Autowired TransactionTemplate transaction;
     @MockitoBean BlogRedis redis;
     @MockitoSpyBean ArticleRepository repository;
     final ConcurrentHashMap<String, String> cache = new ConcurrentHashMap<>();
+    UserSummary owner;
     private final String body = """
             {"title":"学习 Redis 缓存", "content":"文章正文：从 Java 到 RESP", "author":"小明"}
             """;
 
     @BeforeEach void setup() {
-        jdbc.update("DELETE FROM articles"); cache.clear(); reset(redis); clearInvocations(repository);
+        jdbc.update("DELETE FROM articles"); jdbc.update("DELETE FROM users");
+        jdbc.update("INSERT INTO users(username,password_hash,nickname) VALUES ('owner','test','小明')");
+        long ownerId = jdbc.queryForObject("SELECT id FROM users WHERE username='owner'", Long.class);
+        owner = new UserSummary(ownerId, "owner", "小明");
+        cache.clear(); reset(redis); clearInvocations(repository);
         when(redis.get(anyString())).thenAnswer(i -> cache.get(i.getArgument(0)));
         doAnswer(i -> { cache.put(i.getArgument(0), i.getArgument(1)); return null; }).when(redis).set(anyString(), anyString(), any());
         when(redis.setIfAbsent(anyString(), anyString(), any())).thenAnswer(i ->
@@ -56,9 +60,7 @@ class BlogIntegrationTest {
         when(redis.top(anyString(), anyInt())).thenReturn(List.of());
     }
     long publish() throws Exception {
-        var result = mvc.perform(post("/api/articles").contentType("application/json").content(body))
-                .andExpect(status().isCreated()).andExpect(header().exists("Location")).andReturn();
-        return json.readTree(result.getResponse().getContentAsString()).get("id").asLong();
+        return service.publish(new ArticleInput("学习 Redis 缓存", "文章正文：从 Java 到 RESP", "ignored"), owner).id();
     }
     @Test void publishThenCacheMissAndHit() throws Exception {
         long id = publish(); clearInvocations(repository);
@@ -71,17 +73,16 @@ class BlogIntegrationTest {
     }
     @Test void updatesEvictAndStaleVersionIsRejected() throws Exception {
         long id = publish(); mvc.perform(get("/api/articles/" + id)).andExpect(status().isOk());
-        String update = "{\"title\":\"New title\",\"content\":\"New text\",\"author\":\"Alice\",\"version\":0}";
-        mvc.perform(put("/api/articles/" + id).contentType("application/json").content(update))
-                .andExpect(status().isOk()).andExpect(jsonPath("$.version").value(1));
+        assertThat(service.update(id, 0, new ArticleInput("New title", "New text", "Alice"), owner).version()).isEqualTo(1);
         assertThat(cache).doesNotContainKey(ArticleCache.key(id));
         mvc.perform(get("/api/articles/" + id)).andExpect(header().string("X-Cache", "MISS")).andExpect(jsonPath("$.title").value("New title"));
-        mvc.perform(put("/api/articles/" + id).contentType("application/json").content(update)).andExpect(status().isConflict());
+        assertThatThrownBy(() -> service.update(id, 0, new ArticleInput("New title", "New text", "Alice"), owner))
+                .isInstanceOf(VersionConflict.class);
         assertThat(cache).containsKey(ArticleCache.key(id));
     }
     @Test void rollbackDoesNotInvalidateCache() {
         transaction.executeWithoutResult(status -> {
-            service.publish(new ArticleInput("rolled back", "text", "Alice"));
+            service.publish(new ArticleInput("rolled back", "text", "Alice"), owner);
             status.setRollbackOnly();
         });
         assertThat(repository.count()).isZero();
@@ -133,7 +134,7 @@ class BlogIntegrationTest {
     }
     @Test void deleteEvictsDetailAndHotRanking() throws Exception {
         long id = publish(); mvc.perform(get("/api/articles/" + id));
-        mvc.perform(delete("/api/articles/" + id)).andExpect(status().isNoContent());
+        service.delete(id, owner);
         assertThat(cache).doesNotContainKey(ArticleCache.key(id));
         verify(redis).removeMember(PopularityService.KEY, Long.toString(id));
         mvc.perform(get("/api/articles/" + id)).andExpect(status().isNotFound());
@@ -151,6 +152,15 @@ class BlogIntegrationTest {
         mvc.perform(get("/api/articles/hot?limit=0")).andExpect(status().isBadRequest());
         mvc.perform(put("/api/articles/1").contentType("application/json").content(body)).andExpect(status().isBadRequest());
         assertThat(repository.count()).isZero();
+    }
+    @Test void writesRequireLoginAndOnlyOwnerCanMutate() throws Exception {
+        mvc.perform(post("/api/articles").contentType("application/json").content(body)).andExpect(status().isUnauthorized());
+        long id = publish();
+        var other = new UserSummary(owner.id() + 1000, "other", "其他用户");
+        assertThatThrownBy(() -> service.update(id, 0, new ArticleInput("越权修改", "text", "其他用户"), other))
+                .isInstanceOf(ArticleForbidden.class);
+        assertThatThrownBy(() -> service.delete(id, other)).isInstanceOf(ArticleForbidden.class);
+        assertThat(repository.find(id)).isPresent();
     }
     @Test void frontendIsServedBySpringBoot() throws Exception {
         mvc.perform(get("/"))

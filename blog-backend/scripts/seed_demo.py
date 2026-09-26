@@ -1,5 +1,6 @@
 """Idempotently add realistic demo articles and varied popularity scores."""
 import json
+import urllib.error
 import urllib.request
 
 BASE = "http://127.0.0.1:8080"
@@ -17,22 +18,36 @@ ARTICLES = [
 ]
 
 
-def call(method, path, data=None):
+def call(method, path, data=None, token=None):
     raw = None if data is None else json.dumps(data, ensure_ascii=False).encode()
-    request = urllib.request.Request(BASE + path, data=raw, method=method, headers={"Content-Type": "application/json"})
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    request = urllib.request.Request(BASE + path, data=raw, method=method, headers=headers)
     with urllib.request.urlopen(request, timeout=15) as response:
         body = response.read()
         return json.loads(body) if body else None
 
 
 def main():
+    def session(username, nickname):
+        try:
+            return call("POST", "/api/auth/register", {"username": username, "password": "RedisDemo123!", "nickname": nickname})["token"]
+        except urllib.error.HTTPError as error:
+            if error.code != 409:
+                raise
+            return call("POST", "/api/auth/login", {"username": username, "password": "RedisDemo123!"})["token"]
+
+    alice_token = session("redis_alice", "Redis Alice")
+    bob_token = session("redis_bob", "Redis Bob")
     existing = call("GET", "/api/articles?page=0&size=50")
     by_title = {item["title"]: item["id"] for item in existing["items"]}
     created = 0
     for title, content, author, views in ARTICLES:
         article_id = by_title.get(title)
         if article_id is None:
-            article = call("POST", "/api/articles", {"title": title, "content": content, "author": author})
+            token = bob_token if author == "Redis Bob" else alice_token
+            article = call("POST", "/api/articles", {"title": title, "content": content, "author": author}, token)
             article_id = article["id"]
             created += 1
         for _ in range(views):

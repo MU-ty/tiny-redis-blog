@@ -117,6 +117,9 @@ dialog::backdrop { background: rgba(19, 28, 23, .63); backdrop-filter: blur(4px)
 .user-avatar { width: 72px; height: 72px; margin: 8px auto 16px; display: grid; place-items: center; border-radius: 50%; background: var(--green); font-size: 30px; font-weight: 900; }
 .auth-user h3 { margin: 0; font-size: 27px; }.auth-user > p { color: var(--muted); }
 .auth-user .auth-actions { justify-content: center; }.checkin-result { min-height: 20px; font-size: 12px; }
+.people-panel { margin-top: 26px; padding-top: 20px; border-top: 1px solid var(--line); text-align: left; }
+.people-panel .eyebrow { margin: 0 0 8px; }
+.person-row { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 11px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
 .editor-dialog input:focus, .editor-dialog textarea:focus { border-color: var(--green-dark); box-shadow: 0 0 0 3px rgba(185,231,105,.28); }
 .editor-dialog textarea { resize: vertical; line-height: 1.8; }
 .editor-foot { display: flex; justify-content: space-between; align-items: center; gap: 15px; margin-top: 28px; }

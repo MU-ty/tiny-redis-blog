@@ -64,6 +64,15 @@ public class SocialRedisService {
                 Long.toString(targetId), Long.toString(me));
         return new FollowResult(Long.valueOf(1).equals(value), targetId);
     }
+    public FollowResult followStatus(long targetId) {
+        long me = CurrentUser.require().id();
+        boolean following = Boolean.TRUE.equals(redis.opsForSet().isMember(followingKey(me), Long.toString(targetId)));
+        return new FollowResult(following, targetId);
+    }
+    public List<UserSummary> following() {
+        long me = CurrentUser.require().id();
+        return orderedUsers(redis.opsForSet().members(followingKey(me)));
+    }
     public List<UserSummary> commonFollows(long otherId) {
         long me = CurrentUser.require().id();
         Set<String> values = redis.opsForSet().intersect(followingKey(me), followingKey(otherId));

@@ -1,6 +1,7 @@
 package dev.learning.blog.web;
 
 import dev.learning.blog.article.ArticleNotFound;
+import dev.learning.blog.article.ArticleForbidden;
 import dev.learning.blog.article.VersionConflict;
 import dev.learning.blog.auth.AuthConflict;
 import dev.learning.blog.auth.AuthRequired;
@@ -19,6 +20,8 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 public class ApiErrors {
     @ExceptionHandler(ArticleNotFound.class)
     public ProblemDetail notFound(ArticleNotFound e) { return ProblemDetail.forStatusAndDetail(HttpStatus.NOT_FOUND, e.getMessage()); }
+    @ExceptionHandler(ArticleForbidden.class)
+    public ProblemDetail forbidden(ArticleForbidden e) { return ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, e.getMessage()); }
     @ExceptionHandler(VersionConflict.class)
     public ProblemDetail conflict(VersionConflict e) { return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, e.getMessage()); }
     @ExceptionHandler(AuthConflict.class)

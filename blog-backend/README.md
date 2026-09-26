@@ -56,7 +56,7 @@ docker compose -f compose.yaml -f compose.mirror.yaml up -d --wait
 .\run.ps1
 ```
 
-浏览器访问 `http://127.0.0.1:8080/` 即可使用博客前端，支持文章列表、分页、热点榜、详情、发布、编辑、删除、注册登录、点赞、关注 Feed 和签到；前端由 Spring Boot 静态资源目录直接提供，不需要启动 Node.js。也可以在 IDEA 中打开 [requests.http](requests.http)，直接调试 REST API。
+浏览器访问 `http://127.0.0.1:8080/` 即可使用博客前端，支持文章列表、分页、热点榜、详情、发布、编辑、删除、注册登录、作者关注、关注 Feed、点赞和签到；前端由 Spring Boot 静态资源目录直接提供，不需要启动 Node.js。发布文章需要登录，编辑和删除按钮只对文章所有者显示，后端也会独立校验所有权。也可以在 IDEA 中打开 [requests.http](requests.http)，直接调试 REST API。
 
 需要快速恢复简历演示数据时，运行 `python scripts/seed_demo.py`。脚本会幂等补充 10 篇 Redis 主题文章，并通过详情访问生成不同热度，用来展示列表分页和热门排行；重复执行不会重复创建文章。
 
@@ -69,7 +69,7 @@ docker compose -f compose.yaml -f compose.mirror.yaml up -d --wait
 | 官方 Redis | `127.0.0.1:16379` |
 | 教学版 Redis | `127.0.0.1:16380` |
 
-这是本机学习配置，服务端口只绑定 127.0.0.1。项目实现了 Token 登录和需要登录的社交接口，但文章管理接口仍保持开放，方便本地学习；没有做管理员角色或公网部署。MySQL 的本地密码可通过 `DB_PASSWORD` 修改；如果已有数据库卷，修改环境变量不会自动修改数据库中已有用户的密码。
+这是本机学习配置，服务端口只绑定 127.0.0.1。发布、更新、删除及社交接口都需要 Token；文章通过 `author_user_id` 绑定发布者，其他用户直接调用更新或删除接口会收到 403。MySQL 的本地密码可通过 `DB_PASSWORD` 修改；如果已有数据库卷，修改环境变量不会自动修改数据库中已有用户的密码。
 
 停止 Java：Ctrl+C。停止本项目容器：`docker compose stop`。MySQL/Redis 数据在专属 named volumes 中保留。
 
@@ -167,6 +167,8 @@ HTTP 请求
 | GET | `/api/auth/me` | 读取当前登录用户并续期 Session |
 | PUT | `/api/articles/{id}/likes` | Lua 原子切换点赞状态 |
 | PUT | `/api/users/{id}/following` | Lua 原子关注/取关 |
+| GET | `/api/users/{id}/following` | 查询当前用户是否关注目标作者 |
+| GET | `/api/users/following` | 查询当前用户已关注的作者 |
 | GET | `/api/users/{id}/common-follows` | Set 交集查询共同关注 |
 | GET | `/api/feed` | Sorted Set 关注 Feed 游标分页 |
 | POST | `/api/check-ins` | BitMap 每日签到 |
@@ -224,7 +226,7 @@ Redis 不可用时，文章详情退回 MySQL，响应头为 `BYPASS`，不阻�
 
 通用命令是 `mvn test`、`mvn package`。本机 Java 25 已验证可运行，源码目标为 Java 21。Spring Boot 3.5 的版本范围参见 [官方环境要求](https://docs.spring.io/spring-boot/3.5/system-requirements.html)。
 
-`mvn test` 运行 13 项 Spring 集成测试，数据库用 H2 的 MySQL 模式、Redis 使用测试替身，并检查布隆过滤、空值缓存、TTL 抖动、8 并发请求只回源一次、前端入口及静态资源。这些测试验证事务与缓存行为，不能单独代表真实 MySQL/Redis 兼容性。
+`mvn test` 运行 14 项 Spring 集成测试，数据库用 H2 的 MySQL 模式、Redis 使用测试替身，并检查布隆过滤、空值缓存、TTL 抖动、8 并发请求只回源一次、文章所有权、前端入口及静态资源。这些测试验证事务与缓存行为，不能单独代表真实 MySQL/Redis 兼容性。
 
 启动真实依赖和后端后，再运行：
 

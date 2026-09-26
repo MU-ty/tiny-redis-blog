@@ -51,6 +51,8 @@ def main():
     if not following['following']:
         status, following = request(bob_client, 'PUT', f'/api/users/{alice_id}/following', token=bob_token)
     assert following['following']
+    status, following = request(bob_client, 'GET', f'/api/users/{alice_id}/following', token=bob_token)
+    assert status == 200 and following['following'], following
 
     status, article = request(alice_client, 'POST', '/api/articles', {
         'title': 'Redis 社交能力联调', 'content': 'Session、Lua、Feed、Bitmap、HLL 与 Stream。', 'author': 'Redis Alice',
@@ -58,6 +60,11 @@ def main():
     assert status == 201, (status, article)
     article_id = article['id']
     try:
+        status, forbidden = request(bob_client, 'PUT', f'/api/articles/{article_id}', {
+            'title': '不允许的修改', 'content': '其他用户不能覆盖正文', 'author': 'Redis Bob', 'version': 0,
+        }, bob_token)
+        assert status == 403, (status, forbidden)
+
         status, feed = request(bob_client, 'GET', '/api/feed', token=bob_token)
         assert status == 200 and any(item['id'] == article_id for item in feed['items']), feed
 
@@ -84,7 +91,7 @@ def main():
             if daily:
                 break
         assert status == 200 and daily[0]['views'] >= 1, daily
-        print('PASS: Redis Hash session, Lua limit/toggle, Set follow, ZSet feed/likes, Bitmap check-in, HLL UV, Stream consumer')
+        print('PASS: follow status/toggle, article ownership, Redis session, Feed/likes, Bitmap, HLL and Stream')
     finally:
         request(alice_client, 'DELETE', f'/api/articles/{article_id}', token=alice_token)
 

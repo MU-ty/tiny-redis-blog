@@ -25,6 +25,10 @@ public class SocialController {
             @RequestParam(defaultValue = "5") @Min(1) @Max(20) int limit) { return social.likes(id, limit); }
     @PutMapping("/api/users/{id}/following")
     public SocialRedisService.FollowResult toggleFollow(@PathVariable @Positive long id) { return social.toggleFollow(id); }
+    @GetMapping("/api/users/{id}/following")
+    public SocialRedisService.FollowResult followStatus(@PathVariable @Positive long id) { return social.followStatus(id); }
+    @GetMapping("/api/users/following")
+    public List<UserSummary> following() { return social.following(); }
     @GetMapping("/api/users/{id}/common-follows")
     public List<UserSummary> common(@PathVariable @Positive long id) { return social.commonFollows(id); }
     @GetMapping("/api/users")

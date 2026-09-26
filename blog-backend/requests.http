@@ -53,6 +53,7 @@ GET {{base}}/api/articles/hot?limit=5
 ### Update: MySQL optimistic lock + cache invalidation after commit
 PUT {{base}}/api/articles/{{articleId}}
 Content-Type: application/json
+Authorization: Bearer {{token}}
 
 {"title":"更新后的文章","content":"观察事务提交后的缓存删除。","author":"小明","version":0}
 
@@ -61,6 +62,7 @@ GET {{base}}/api/articles/{{articleId}}
 
 ### Delete
 DELETE {{base}}/api/articles/{{articleId}}
+Authorization: Bearer {{token}}
 
 ### Now 404 (negative cache for 15 seconds)
 GET {{base}}/api/articles/{{articleId}}

@@ -6,7 +6,7 @@
 
 ## 项目亮点
 
-- **完整业务闭环**：文章 CRUD、分页、热点排行、注册登录、点赞、关注、Feed 流、签到、UV 与异步浏览统计。
+- **完整业务闭环**：文章 CRUD、分页、热点排行、注册登录、作者关注、Feed 流、点赞、签到、UV 与异步浏览统计；文章写操作绑定登录用户并校验所有权。
 - **缓存三大问题**：布隆过滤器与空值缓存防穿透，互斥锁防击穿，随机 TTL 缓解雪崩，并支持 Redis 故障降级。
 - **数据一致性**：MySQL 作为权威数据源，Cache Aside 管理缓存；事务提交后再失效缓存，版本字段实现乐观锁。
 - **Redis 综合实践**：String、Hash、Set、Sorted Set、BitMap、HyperLogLog、Stream 与 Lua 都有对应业务场景。
@@ -143,7 +143,7 @@ ctest --test-dir build -C Release --output-on-failure
 python test_network.py
 ```
 
-当前验证结果包括 13 个 Spring 测试、90 项 C++ 存储检查、RESP2 网络拆包/流水线测试，以及官方 Redis、自研 Redis 两种模式的端到端联调。详见 [blog-backend/TEST-RESULTS.md](blog-backend/TEST-RESULTS.md)。
+当前验证结果包括 14 个 Spring 测试、90 项 C++ 存储检查、RESP2 网络拆包/流水线测试，以及官方 Redis、自研 Redis 两种模式的端到端联调。详见 [blog-backend/TEST-RESULTS.md](blog-backend/TEST-RESULTS.md)。
 
 ## 核心 API
 
@@ -156,6 +156,7 @@ python test_network.py
 | `PUT` / `DELETE` | `/api/articles/{id}` | 乐观锁更新 / 删除 |
 | `POST` | `/api/auth/register`、`/login` | 注册与 Token 登录 |
 | `PUT` | `/api/articles/{id}/likes` | 原子点赞切换 |
+| `GET` / `PUT` | `/api/users/{id}/following` | 查询、切换作者关注状态 |
 | `GET` | `/api/feed` | 关注 Feed 游标分页 |
 | `POST` | `/api/check-ins` | BitMap 签到 |
 | `GET` | `/api/metrics/uv/today` | HyperLogLog UV |

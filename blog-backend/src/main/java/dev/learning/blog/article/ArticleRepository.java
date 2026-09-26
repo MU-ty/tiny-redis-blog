@@ -13,6 +13,7 @@ public class ArticleRepository {
     private final JdbcTemplate jdbc;
     private static final RowMapper<Article> ROW = (rs, row) -> new Article(
             rs.getLong("id"), rs.getString("title"), rs.getString("content"), rs.getString("author"),
+            rs.getObject("author_user_id", Long.class),
             rs.getLong("version"), rs.getTimestamp("created_at").toLocalDateTime(), rs.getTimestamp("updated_at").toLocalDateTime());
     private static final RowMapper<ArticleSummary> SUMMARY = (rs, row) -> new ArticleSummary(
             rs.getLong("id"), rs.getString("title"), rs.getString("author"), rs.getLong("version"), rs.getTimestamp("updated_at").toLocalDateTime());
@@ -29,12 +30,13 @@ public class ArticleRepository {
     }
     public long count() { return jdbc.queryForObject("SELECT COUNT(*) FROM articles", Long.class); }
     public List<Long> ids() { return jdbc.queryForList("SELECT id FROM articles", Long.class); }
-    public long insert(ArticleInput input) {
+    public long insert(ArticleInput input, Long authorUserId) {
         var keys = new GeneratedKeyHolder();
         jdbc.update(connection -> {
             PreparedStatement statement = connection.prepareStatement(
-                    "INSERT INTO articles(title,content,author) VALUES (?,?,?)", new String[]{"id"});
+                    "INSERT INTO articles(title,content,author,author_user_id) VALUES (?,?,?,?)", new String[]{"id"});
             statement.setString(1, input.title()); statement.setString(2, input.content()); statement.setString(3, input.author());
+            if (authorUserId == null) statement.setNull(4, java.sql.Types.BIGINT); else statement.setLong(4, authorUserId);
             return statement;
         }, keys);
         if (keys.getKey() == null) throw new IllegalStateException("MySQL did not return an article id");
