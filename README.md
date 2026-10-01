@@ -4,6 +4,11 @@
 
 项目既展示缓存、登录、排行榜、Feed 流等真实业务，也把 TCP 拆包、数据结构、TTL、AOF 追加与重放等 Redis 底层过程落实到了可运行代码中。
 
+## 学习文档
+
+- [后端学习文档](docs/BACKEND-LEARNING-GUIDE.md)：按真实代码调用链学习 Spring、MySQL、Redis、事务、缓存和 C++ Tiny Redis。
+- [后端面试准备文档](docs/INTERVIEW-PREPARATION.md)：项目介绍、高频追问、场景题、回答误区和模拟面试安排。
+
 ## 项目亮点
 
 - **完整业务闭环**：文章 CRUD、分页、热点排行、注册登录、作者关注、Feed 流、点赞、签到、UV 与异步浏览统计；文章写操作绑定登录用户并校验所有权。
