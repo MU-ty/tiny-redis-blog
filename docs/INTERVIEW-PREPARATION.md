@@ -6,9 +6,9 @@
 
 可以这样组织口头介绍：
 
-> 我做了一个 Spring Boot、MySQL 和 Redis 的全栈博客。MySQL 保存文章和用户等权威数据，Redis 同时承担文章缓存、分布式 Session、热点排行、点赞关注、Feed、签到、UV 和 Stream 异步浏览统计。文章缓存实现了布隆过滤器与空值缓存、互斥锁和随机 TTL，并在数据库事务提交后删除缓存。为了深入理解 Redis，我还用 C++20 实现了 RESP2 服务、TCP 拆包与流水线、部分数据结构、TTL 和 AOF 重放，Java 后端可以在官方 Redis 与教学版服务之间切换。
+> 我做了一个 Spring Boot 博客，MySQL 保存文章和用户，Redis 支持文章缓存、登录会话和关注 Feed。发文时，文章和 Outbox 事件一起写入 MySQL，再由 RabbitMQ 异步分发到粉丝的 Redis 时间线。我验证过 RabbitMQ 停机时仍能发文，恢复后会自动补投，重复消息也不会改变 Feed 的条目和排序。项目还实现了缓存穿透、击穿和雪崩的处理，并用 C++20 实现了支持 RESP2、TTL 和 AOF 的教学版 Redis。
 
-说完后停下来，让面试官选择深入方向。通常追问会集中在缓存一致性、并发、Redis 数据结构、Stream、事务和自研 Redis。
+说完后可以根据追问展开缓存一致性、消息投递、Redis 数据结构或自研 Redis。
 
 ## 2. 五分钟展开结构
 
@@ -18,8 +18,9 @@
 2. **数据职责**：MySQL 保存权威数据，Redis 保存可重建数据和实时计算状态。
 3. **核心难点**：缓存三大问题、事务后失效、乐观锁、文章所有权。
 4. **Redis 实践**：Hash、Set、ZSet、Bitmap、HLL、Stream、Lua。
-5. **原理学习**：RESP2、TCP 字节流、TTL、AOF。
-6. **验证**：自动测试、真实 MySQL/Redis 冒烟测试、双 Redis 模式联调。
+5. **消息链路**：Redis Stream 汇总浏览统计，RabbitMQ 分发文章。用发布确认、消费确认和 Outbox 解释各阶段的失败处理。
+6. **原理学习**：RESP2、TCP 字节流、TTL、AOF。
+7. **验证**：17 项 Maven 测试、双 Redis 模式联调，以及真实 RabbitMQ 停机补投、重复投递和死信验证。
 
 ## 3. 高频问题与参考回答
 
@@ -174,6 +175,24 @@ Stream 提供消息 ID、消费者组、ACK 和 pending 列表，可以承担轻
 
 RabbitMQ 确认发布后，应用可能在提交 Outbox 清理前退出，因此同一事件可能投递多次。Feed 用文章 ID 作 ZSet 成员，用事件中的固定时间作分数，重复写入同一 Feed 仍是同一条记录，排序也保持一致。消费失败最多尝试三次，耗尽后进入死信队列。Redis 写入中途失败时，下一次尝试可以补写剩余 Feed。
 
+### 面试白板图
+
+```mermaid
+flowchart LR
+    Publish["发文"] --> Commit["MySQL 提交文章和 Outbox"]
+    Commit --> Response["HTTP 201"]
+    Commit --> Relay["后台发布给 RabbitMQ"]
+    Relay --> Confirm{"收到 ACK 且未被退回？"}
+    Confirm -->|否| Retry["保留记录，稍后重投"]
+    Retry --> Relay
+    Confirm -->|是| Delete["删除 Outbox 记录"]
+    Relay -->|"业务队列投递"| Consume["消费并写入 Redis Feed"]
+    Consume -->|成功| Ack["确认消费"]
+    Consume -->|三次尝试失败| Dead["进入死信队列"]
+```
+
+讲图时先指出 HTTP 201、发布确认和消费确认各自对应的完成点，再用停机恢复实验说明粉丝为什么会晚一些看到文章。[源码学习路线](BACKEND-LEARNING-GUIDE.md#88-rabbitmq-与关注-feed)
+
 ## 4. 场景题
 
 ### 场景 1：热点文章缓存刚过期，瞬间来了 5000 个请求
@@ -205,6 +224,10 @@ Session Filter 恢复 A 的用户 ID。Service 查询文章所有者，发现 `a
 ### 场景 6：大 V 有一千万粉丝
 
 纯推模式会产生巨大写放大。可以对普通作者继续推，对大 V 只写作者 Outbox，读 Feed 时拉取并与推送流合并；配合时间游标、缓存和批量读取。
+
+### 场景 7：RabbitMQ 已确认发布，应用还没提交 Outbox 清理就退出
+
+数据库回滚这次清理，原来的事件还在 Outbox。服务恢复后会再次投递，属于至少一次投递。两个消息使用同一个文章 ID 和固定时间分数，因此同一个 Feed 不会多出一条记录，排序也不会变化。投递测试区分了发布确认和消息退回，真实容器实验检查了重复投递后的 Feed 成员和分数。
 
 ## 5. 数据库问题
 
@@ -278,6 +301,8 @@ Spring Service 默认是单例，因此不要把请求级可变状态放进实�
 - 说清 Session Hash 的 Key、字段和 TTL。
 - 说清点赞、关注、热点、Feed 分别使用什么结构。
 - 解释 Stream pending、ACK 和幂等。
+- 画出发文、Outbox、RabbitMQ 和 Redis Feed，标出发布确认与消费确认。
+- 用停机补投、重复投递和死信三个实验解释交付边界。
 - 解释 RESP Bulk String 和 TCP 拆包。
 - 解释 AOF 重放期间为什么不能再次写 AOF。
 - 明确项目现有边界和生产化改进方向。
@@ -315,5 +340,6 @@ Spring Service 默认是单例，因此不要把请求级可变状态放进实�
 3. 热点 Key 与大 Key 治理。
 4. 监控、限流、熔断和降级。
 5. 数据一致性与容灾。
+6. 解释 Outbox 与 RabbitMQ 的故障窗口，并把一次停机补投演示讲完整。
 
 每轮结束后记录三个内容：没有答出的知识点、回答中缺少的项目证据、说得过满却无法证明的结论。下一次练习优先修正这三类问题。

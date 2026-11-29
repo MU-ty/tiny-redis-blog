@@ -1,10 +1,8 @@
 # 后端学习文档
 
-这份文档以 Tiny Redis Blog Lab 的真实代码为主线，目标是把 Java Web、MySQL、Redis 和自研 Redis 串成一个完整知识体系。建议一边运行项目，一边按文中的文件路径下断点，不要只记概念。
+这份文档沿着 Tiny Redis Blog Lab 的实际调用链讲解 Java Web、MySQL、Redis、RabbitMQ 和自研 Redis。可以边运行项目边按文件路径下断点，观察一次请求和一条消息分别经过哪些组件。
 
 ## 1. 先建立整体认识
-
-系统包含四个主要部分：
 
 ```mermaid
 flowchart LR
@@ -16,6 +14,10 @@ flowchart LR
     Redis --> Stream[Stream 消费组]
     Stream --> Consumer[后台消费者]
     Consumer --> MySQL
+    MySQL -->|"读取 Feed Outbox"| Relay["投递任务"]
+    Relay -->|"启用 RabbitMQ 时发布"| Rabbit["RabbitMQ"]
+    Rabbit --> FeedWorker["Feed 消费者"]
+    FeedWorker -->|"ZADD"| Redis
 ```
 
 - **Spring Boot** 负责启动应用、装配对象和管理配置。
@@ -24,6 +26,7 @@ flowchart LR
 - **Repository** 使用 Spring JDBC 执行 SQL。
 - **MySQL** 保存不能丢失的业务数据，是文章和用户的权威数据源。
 - **Redis** 保存可重建的缓存、会话和业务计算数据。
+- **RabbitMQ** 在启用时承载文章发布事件，由后台消费者更新作者和粉丝的 Feed。
 - **C++ Tiny Redis** 用于观察 RESP2、TCP、TTL 和 AOF，不是生产级 Redis。
 
 ## 2. 推荐阅读顺序
@@ -38,8 +41,9 @@ flowchart LR
 | 6 | `SessionFilter`、`AuthService` | Token 如何恢复登录用户？ThreadLocal 为什么必须清理？ |
 | 7 | `SocialRedisService` | Redis 数据结构如何对应点赞、关注、Feed 和签到？ |
 | 8 | `ViewEventStream` | 浏览事件如何异步写入 MySQL？ |
-| 9 | `RespConnection`、`RespBlogRedis` | Java 如何直接使用 RESP2 访问自研服务？ |
-| 10 | `tiny-lsm/learning` | Redis 命令如何从 TCP 字节流走到内存与 AOF？ |
+| 9 | `FeedOutbox`、`FeedOutboxRelay`、`RabbitFeedConsumer` | 怎样提交事件、补投消息并处理重复消费？ |
+| 10 | `RespConnection`、`RespBlogRedis` | Java 如何直接使用 RESP2 访问自研服务？ |
+| 11 | `tiny-lsm/learning` | Redis 命令如何从 TCP 字节流走到内存与 AOF？ |
 
 ## 3. Spring 分层和一次请求的生命周期
 
@@ -170,7 +174,7 @@ WHERE id = ? AND version = ?;
 
 Servlet 线程会被线程池重复使用，所以必须在 `finally` 中执行 `CurrentUser.clear()`。如果漏清理，下一个请求可能错误继承前一个请求的身份。
 
-## 8. Redis 数据结构与业务设计
+## 8. Redis 数据结构与异步业务
 
 ### 8.1 String
 
@@ -220,6 +224,32 @@ Set 的成员唯一性天然适合关注关系。关注切换同时修改 follow
 
 消费者崩溃后，未确认消息位于 PEL。重启时需要先恢复 pending 消息，再读取新消息。Stream 提供的是至少一次投递，因此消费者必须幂等。
 
+### 8.8 RabbitMQ 与关注 Feed
+
+启用 RabbitMQ 后，发文请求完成文章和事件的持久化就可以返回 201。粉丝的时间线由消费者随后写入，所以 `GET /api/feed` 可能需要等一个投递和消费周期。两条异步链路各自有明确的输入和输出。Redis Stream 把浏览事件汇总到 MySQL，RabbitMQ 把文章发布事件分发到 Redis Feed。
+
+```mermaid
+flowchart TD
+    Request["POST /api/articles"] --> Tx["ArticleService.publish 在同一事务写入文章与 Feed Outbox"]
+    Tx --> Commit{"MySQL 事务提交？"}
+    Commit -->|否| Rollback["一起回滚"]
+    Commit -->|是| Response["返回 HTTP 201"]
+    Commit -->|是| Relay["FeedOutboxRelay 领取已提交事件"]
+    Relay --> Routed{"RabbitMQ ACK 且消息已路由？"}
+    Routed -->|否| Retry["保留 Outbox，五秒后可补投"]
+    Retry --> Relay
+    Routed -->|是| Clear["清理 Outbox"]
+    Relay -->|"消息进入业务队列"| Worker["RabbitFeedConsumer"]
+    Worker --> RedisFeed["按固定时间分数写入作者和粉丝的 Redis ZSet"]
+```
+
+1. 从 [ArticleService.publish](../blog-backend/src/main/java/dev/learning/blog/article/ArticleService.java) 跟到 [FeedOutbox.enqueue](../blog-backend/src/main/java/dev/learning/blog/feed/FeedOutbox.java)。两个写入使用同一个数据库事务，回滚时都撤销。
+2. 阅读 [FeedOutboxRelay](../blog-backend/src/main/java/dev/learning/blog/feed/FeedOutboxRelay.java)。它用 `FOR UPDATE SKIP LOCKED` 领取到期记录，单条事务内等待发布确认，确认等待上限为两秒。失败后保留记录供重试。数据库行锁会持有到本条投递事务结束。
+3. 阅读 [RabbitFeedConsumer](../blog-backend/src/main/java/dev/learning/blog/feed/RabbitFeedConsumer.java)。Redis ZSet 用文章 ID 作成员，事件中的发布时间作分数。即使发布确认后应用在清理记录前崩溃，重复投递也会写回同一个成员和分数。
+4. 对照 [RabbitMQ 配置](../blog-backend/src/main/resources/application.yml)。发布 ACK 表示 Broker 确认发布，消费 ACK 表示处理完成。普通消费异常最多尝试三次，耗尽后由 RabbitMQ 路由到死信队列。
+
+运行停机补投演示时，依次观察发布接口的 201、MySQL 中保留的事件、RabbitMQ 恢复后清理的 Outbox 行，以及粉丝 Feed 最终出现的文章。[RabbitMQ 启动和故障演示](RABBITMQ-FEED.md)
+
 ## 9. Lua 为什么重要
 
 Redis 单条命令是原子的，但“先判断、再修改多个 Key”不是一个命令。项目把以下逻辑放进 Lua：
@@ -239,6 +269,7 @@ Flyway 按版本执行 `db/migration` 中的 SQL：
 - V2：用户和每日浏览统计。
 - V3：浏览事件幂等记录。
 - V4：文章所有者与外键。
+- V5：Feed Outbox 与待投递时间索引。
 
 已经在共享环境执行过的迁移文件不应修改；结构变化应新增更高版本迁移。否则 Flyway 校验和会不一致。
 
@@ -302,6 +333,7 @@ python scripts/seed_demo.py
 6. `SessionFilter.doFilterInternal`：观察 ThreadLocal 生命周期。
 7. `SocialRedisService.toggleFollow`：观察 Lua 输入和返回值。
 8. `ViewEventStream` 消费方法：观察消息、事务和 ACK 顺序。
+9. RabbitMQ 模式下，在 `FeedOutboxRelay.relayOne` 和 `RabbitFeedConsumer.distribute` 设断点，分别观察发布确认与消费写入。[启用 RabbitMQ](RABBITMQ-FEED.md#启动与验证)
 
 Redis 观察命令：
 
@@ -327,7 +359,7 @@ XPENDING <stream-key> <group-name>
 | 第 3 天 | Cache Aside、穿透、击穿、雪崩 | 用日志演示 MISS → HIT |
 | 第 4 天 | Session、Filter、ThreadLocal、权限 | 解释 401/403/409 区别 |
 | 第 5 天 | Set、ZSet、Lua、Feed | 手写关注 Lua 的伪代码 |
-| 第 6 天 | Stream、Bitmap、HLL | 解释至少一次与幂等 |
+| 第 6 天 | Redis Stream、RabbitMQ、Bitmap、HLL | 演示 RabbitMQ 停机补投，说明两条异步链路如何处理重复消息 |
 | 第 7 天 | RESP2、TCP、TTL、AOF | 从 SET 讲到重启恢复 |
 
 ## 15. 建议练习
@@ -364,3 +396,4 @@ XPENDING <stream-key> <group-name>
 8. Stream 为什么仍然需要业务幂等？
 9. 乐观锁与数据库事务分别解决什么问题？
 10. TCP 拆包、RESP2 解析、内存更新和 AOF 落盘的先后关系是什么？
+11. 发文返回 201 后，为什么粉丝可能暂时看不到文章？Outbox、发布确认和消费确认分别解决什么问题？
