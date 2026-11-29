@@ -3,9 +3,11 @@ package dev.learning.blog.article;
 import dev.learning.blog.cache.ArticleCache;
 import dev.learning.blog.cache.ArticleBloomFilter;
 import dev.learning.blog.auth.UserSummary;
+import dev.learning.blog.feed.FeedOutbox;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,10 +20,13 @@ public class ArticleService {
     private final ArticleBloomFilter bloom;
     private final PopularityService popularity;
     private final ApplicationEventPublisher events;
+    private final ObjectProvider<FeedOutbox> feedOutbox;
     public ArticleService(ArticleRepository repository, ArticleCache cache, ArticleBloomFilter bloom,
-                          PopularityService popularity, ApplicationEventPublisher events) {
+                          PopularityService popularity, ApplicationEventPublisher events,
+                          ObjectProvider<FeedOutbox> feedOutbox) {
         this.repository = repository; this.cache = cache; this.bloom = bloom;
         this.popularity = popularity; this.events = events;
+        this.feedOutbox = feedOutbox;
     }
     public record Detail(Article article, String cache) {}
     public record Page(List<ArticleSummary> items, int page, int size, long total) {}
@@ -76,8 +81,10 @@ public class ArticleService {
     public Article publish(ArticleInput input, UserSummary owner) {
         ArticleInput ownedInput = new ArticleInput(input.title(), input.content(), owner.nickname());
         long id = repository.insert(ownedInput, owner.id());
+        Article article = repository.find(id).orElseThrow(() -> new ArticleNotFound(id));
+        feedOutbox.ifAvailable(outbox -> outbox.enqueue(article));
         events.publishEvent(new ArticleChanged(id, false));
-        return repository.find(id).orElseThrow(() -> new ArticleNotFound(id));
+        return article;
     }
     @Transactional
     public Article update(long id, long version, ArticleInput input, UserSummary owner) {

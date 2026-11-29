@@ -6,6 +6,7 @@
 
 ## 学习文档
 
+- [RabbitMQ 异步 Feed](docs/RABBITMQ-FEED.md) 展示文章发布、Outbox 补投、消费幂等和死信处理。
 - [后端学习文档](docs/BACKEND-LEARNING-GUIDE.md)：按真实代码调用链学习 Spring、MySQL、Redis、事务、缓存和 C++ Tiny Redis。
 - [后端面试准备文档](docs/INTERVIEW-PREPARATION.md)：项目介绍、高频追问、场景题、回答误区和模拟面试安排。
 
