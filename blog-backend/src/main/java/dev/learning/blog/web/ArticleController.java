@@ -2,6 +2,7 @@ package dev.learning.blog.web;
 
 import dev.learning.blog.article.*;
 import dev.learning.blog.auth.CurrentUser;
+import dev.learning.blog.feed.FeedOutbox;
 import dev.learning.blog.social.SocialRedisService;
 import dev.learning.blog.social.ViewEventStream;
 import jakarta.validation.Valid;
@@ -18,15 +19,19 @@ public class ArticleController {
     private final PopularityService popularity;
     private final ObjectProvider<SocialRedisService> social;
     private final ObjectProvider<ViewEventStream> viewEvents;
+    private final ObjectProvider<FeedOutbox> feedOutbox;
     public ArticleController(ArticleService service, PopularityService popularity, ObjectProvider<SocialRedisService> social,
-                             ObjectProvider<ViewEventStream> viewEvents) {
+                             ObjectProvider<ViewEventStream> viewEvents, ObjectProvider<FeedOutbox> feedOutbox) {
         this.service = service; this.popularity = popularity; this.social = social; this.viewEvents = viewEvents;
+        this.feedOutbox = feedOutbox;
     }
     @PostMapping
     public ResponseEntity<Article> publish(@Valid @RequestBody ArticleInput input) {
         var owner = CurrentUser.require();
         Article article = service.publish(input, owner);
-        social.ifAvailable(value -> value.publishToFeed(article.id(), owner.id()));
+        if (feedOutbox.getIfAvailable() == null) {
+            social.ifAvailable(value -> value.publishToFeed(article.id(), owner.id()));
+        }
         return ResponseEntity.created(URI.create("/api/articles/" + article.id())).body(article);
     }
     @GetMapping("/{id}")

@@ -65,8 +65,14 @@ def main():
         }, bob_token)
         assert status == 403, (status, forbidden)
 
-        status, feed = request(bob_client, 'GET', '/api/feed', token=bob_token)
-        assert status == 200 and any(item['id'] == article_id for item in feed['items']), feed
+        for _ in range(40):
+            status, feed = request(bob_client, 'GET', '/api/feed', token=bob_token)
+            assert status == 200, (status, feed)
+            if any(item['id'] == article_id for item in feed['items']):
+                break
+            time.sleep(.25)
+        else:
+            raise AssertionError(f'Article {article_id} did not reach the follower feed: {feed}')
 
         status, liked = request(bob_client, 'PUT', f'/api/articles/{article_id}/likes', token=bob_token)
         assert status == 200

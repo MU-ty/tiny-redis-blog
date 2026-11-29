@@ -80,7 +80,10 @@ public class SocialRedisService {
     }
 
     public void publishToFeed(long articleId, long authorId) {
-        long timestamp = System.currentTimeMillis();
+        publishToFeed(articleId, authorId, System.currentTimeMillis());
+    }
+
+    public void publishToFeed(long articleId, long authorId, long timestamp) {
         redis.opsForZSet().add(feedKey(authorId), Long.toString(articleId), timestamp);
         Set<String> followers = redis.opsForSet().members(followersKey(authorId));
         if (followers == null) return;
