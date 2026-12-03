@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 450" width="820" height="450" role="img" aria-labelledby="title desc">
+<title id="title">RabbitMQ Feed 发布与消费流程</title>
+<desc id="desc">MySQL 提交文章和 Outbox 后返回 HTTP 201。后台发布给 RabbitMQ，收到 ACK 且消息未被退回时删除 Outbox，否则保留记录稍后重投。业务队列投递后写入 Redis Feed，成功则确认消费，三次尝试失败则进入死信队列。</desc>
+<defs><marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#526486"/></marker></defs>
+<rect width="820" height="450" rx="16" fill="#ffffff"/>
+
+<path d="M410 68V97" fill="none" stroke="#526486" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M410 143V174H153V202" fill="none" stroke="#526486" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M410 174V202" fill="none" stroke="#526486" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M410 248V270H268V293" fill="none" stroke="#526486" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M410 270H624V293" fill="none" stroke="#526486" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M268 347V368H118V393" fill="none" stroke="#526486" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M268 368H329V393" fill="none" stroke="#526486" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M624 347V368H530V393" fill="none" stroke="#526486" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M624 368H716V393" fill="none" stroke="#526486" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<path d="M35 415H19V264H285V224H300" fill="none" stroke="#526486" stroke-width="1.7" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<g font-family="Noto Sans CJK SC, PingFang SC, Microsoft YaHei, sans-serif" font-size="16" text-anchor="middle" fill="#182746">
+<rect x="357" y="22" width="106" height="46" rx="12" fill="#eef3fb" stroke="#526486"/>
+<text x="410.0" y="51.0">发文</text>
+<rect x="275" y="97" width="270" height="46" rx="12" fill="#eef3fb" stroke="#526486"/>
+<text x="410.0" y="126.0">MySQL 提交文章和 Outbox</text>
+<rect x="93" y="202" width="120" height="46" rx="12" fill="#e7f5ed" stroke="#4c8263"/>
+<text x="153.0" y="231.0">HTTP 201</text>
+<rect x="300" y="202" width="220" height="46" rx="12" fill="#eef3fb" stroke="#526486"/>
+<text x="410.0" y="231.0">后台发布给 RabbitMQ</text>
+<rect x="154" y="293" width="228" height="54" rx="12" fill="#fff4db" stroke="#9b772c"/>
+<text x="268.0" y="326.0">收到 ACK 且未被退回？</text>
+<rect x="519" y="293" width="210" height="54" rx="12" fill="#eef3fb" stroke="#526486"/>
+<text x="624.0" y="326.0">消费并写入 Redis Feed</text>
+<rect x="35" y="393" width="166" height="44" rx="12" fill="#fff4db" stroke="#9b772c"/>
+<text x="118.0" y="421.0">保留记录，稍后重投</text>
+<rect x="241" y="393" width="176" height="44" rx="12" fill="#eef3fb" stroke="#526486"/>
+<text x="329.0" y="421.0">删除 Outbox 记录</text>
+<rect x="465" y="393" width="130" height="44" rx="12" fill="#e7f5ed" stroke="#4c8263"/>
+<text x="530.0" y="421.0">确认消费</text>
+<rect x="650" y="393" width="132" height="44" rx="12" fill="#fcebed" stroke="#a55660"/>
+<text x="716.0" y="421.0">进入死信队列</text>
+<text x="631" y="262" font-size="13" fill="#374766">业务队列投递</text>
+<text x="138" y="388" font-size="13" fill="#374766">否</text>
+<text x="349" y="388" font-size="13" fill="#374766">是</text>
+<text x="554" y="388" font-size="13" fill="#374766">成功</text>
+<text x="761" y="388" font-size="13" fill="#374766">三次尝试失败</text>
+</g></svg>

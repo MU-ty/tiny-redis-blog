@@ -177,7 +177,12 @@ RabbitMQ 确认发布后，应用可能在提交 Outbox 清理前退出，因此
 
 ### 面试白板图
 
-```mermaid
+![RabbitMQ Feed 发布与消费流程：发文后返回 HTTP 201，后台投递失败时重试，消费失败三次后进入死信队列](./assets/rabbitmq-feed-flow.svg)
+
+<details>
+<summary>查看 Mermaid 源码</summary>
+
+```text
 flowchart LR
     Publish["发文"] --> Commit["MySQL 提交文章和 Outbox"]
     Commit --> Response["HTTP 201"]
@@ -190,6 +195,8 @@ flowchart LR
     Consume -->|成功| Ack["确认消费"]
     Consume -->|三次尝试失败| Dead["进入死信队列"]
 ```
+
+</details>
 
 讲图时先指出 HTTP 201、发布确认和消费确认各自对应的完成点，再用停机恢复实验说明粉丝为什么会晚一些看到文章。[源码学习路线](BACKEND-LEARNING-GUIDE.md#88-rabbitmq-与关注-feed)
 
